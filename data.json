@@ -1,0 +1,211 @@
+{
+  "app": "namphrik-kagmoo-cost-cashflow",
+  "version": "1.0",
+  "exportedAt": "2026-12-05T07:10:11.274Z",
+  "data": {
+    "purchases": [
+      {
+        "id": 1796454598489,
+        "name": "รสดีหมู",
+        "weight": 140,
+        "unit": "กรัม",
+        "price": 27,
+        "costPerUnit": 0.19285714285714287,
+        "date": "5/12/69 14:09"
+      },
+      {
+        "id": 1796454565492,
+        "name": "ผงชูรส",
+        "weight": 250,
+        "unit": "กรัม",
+        "price": 35,
+        "costPerUnit": 0.14,
+        "date": "5/12/69 14:09"
+      },
+      {
+        "id": 1796454520463,
+        "name": "เกลือป่น",
+        "weight": 500,
+        "unit": "กรัม",
+        "price": 10,
+        "costPerUnit": 0.02,
+        "date": "5/12/69 14:08"
+      },
+      {
+        "id": 1796454489263,
+        "name": "พริกผัดน้ำมัน ไร่ทิพย์",
+        "weight": 500,
+        "unit": "กรัม",
+        "price": 75,
+        "costPerUnit": 0.15,
+        "date": "5/12/69 14:08"
+      },
+      {
+        "id": 1796454447541,
+        "name": "กระเทียมเจียว",
+        "weight": 500,
+        "unit": "กรัม",
+        "price": 55,
+        "costPerUnit": 0.11,
+        "date": "5/12/69 14:07"
+      },
+      {
+        "id": 1796454424378,
+        "name": "หอมแดงเจียว",
+        "weight": 1500,
+        "unit": "กรัม",
+        "price": 300,
+        "costPerUnit": 0.2,
+        "date": "5/12/69 14:07"
+      }
+    ],
+    "cashflows": [
+      {
+        "id": 1796454598490,
+        "type": "expense",
+        "title": "ซื้อเข้า: รสดีหมู (140 กรัม)",
+        "amount": 27,
+        "date": "5/12/69 14:09",
+        "linkedPurchaseId": 1796454598489
+      },
+      {
+        "id": 1796454565493,
+        "type": "expense",
+        "title": "ซื้อเข้า: ผงชูรส (250 กรัม)",
+        "amount": 35,
+        "date": "5/12/69 14:09",
+        "linkedPurchaseId": 1796454565492
+      },
+      {
+        "id": 1796454520464,
+        "type": "expense",
+        "title": "ซื้อเข้า: เกลือป่น (500 กรัม)",
+        "amount": 10,
+        "date": "5/12/69 14:08",
+        "linkedPurchaseId": 1796454520463
+      },
+      {
+        "id": 1796454489264,
+        "type": "expense",
+        "title": "ซื้อเข้า: พริกผัดน้ำมัน ไร่ทิพย์ (500 กรัม)",
+        "amount": 75,
+        "date": "5/12/69 14:08",
+        "linkedPurchaseId": 1796454489263
+      },
+      {
+        "id": 1796454447542,
+        "type": "expense",
+        "title": "ซื้อเข้า: กระเทียมเจียว (500 กรัม)",
+        "amount": 55,
+        "date": "5/12/69 14:07",
+        "linkedPurchaseId": 1796454447541
+      },
+      {
+        "id": 1796454424379,
+        "type": "expense",
+        "title": "ซื้อเข้า: หอมแดงเจียว (1,500 กรัม)",
+        "amount": 300,
+        "date": "5/12/69 14:07",
+        "linkedPurchaseId": 1796454424378
+      },
+      {
+        "id": 1796454287664,
+        "type": "income",
+        "title": "ขายน้ำพริกกากหมู 10 กระปุก",
+        "amount": 890,
+        "date": "5/12/69 14:04"
+      }
+    ],
+    "draftRecipe": {
+      "name": "น้ำพริกกากหมู สูตรดั้งเดิม",
+      "ingredients": [
+        {
+          "id": 101,
+          "name": "มันหมูแข็ง",
+          "amount": 2,
+          "unit": "กก.",
+          "unitPrice": 90,
+          "cost": 180
+        },
+        {
+          "id": 102,
+          "name": "หอมแดงซอย",
+          "amount": 500,
+          "unit": "กรัม",
+          "unitPrice": 0.065,
+          "cost": 32.5
+        },
+        {
+          "id": 103,
+          "name": "กระเทียมไทย",
+          "amount": 400,
+          "unit": "กรัม",
+          "unitPrice": 0.095,
+          "cost": 38
+        },
+        {
+          "id": 104,
+          "name": "พริกแห้งและเครื่องปรุง",
+          "amount": 300,
+          "unit": "กรัม",
+          "unitPrice": 0.14,
+          "cost": 42
+        },
+        {
+          "id": 1796454617988,
+          "name": "รสดีหมู",
+          "amount": 140,
+          "unit": "กรัม",
+          "unitPrice": 0.19285714285714287,
+          "cost": 27
+        },
+        {
+          "id": 1796454668039,
+          "name": "ผงชูรส",
+          "amount": 250,
+          "unit": "กรัม",
+          "unitPrice": 0.14,
+          "cost": 35
+        },
+        {
+          "id": 1796454679380,
+          "name": "เกลือป่น",
+          "amount": 500,
+          "unit": "กรัม",
+          "unitPrice": 0.02,
+          "cost": 10
+        },
+        {
+          "id": 1796454632592,
+          "name": "พริกผัดน้ำมัน ไร่ทิพย์",
+          "amount": 500,
+          "unit": "กรัม",
+          "unitPrice": 0.15,
+          "cost": 75
+        },
+        {
+          "id": 1796454655714,
+          "name": "กระเทียมเจียว",
+          "amount": 500,
+          "unit": "กรัม",
+          "unitPrice": 0.11,
+          "cost": 55
+        },
+        {
+          "id": 1796454683100,
+          "name": "หอมแดงเจียว",
+          "amount": 1500,
+          "unit": "กรัม",
+          "unitPrice": 0.2,
+          "cost": 300
+        }
+      ],
+      "netYieldGrams": 1250,
+      "packWeightGrams": 100,
+      "pkgCostPerUnit": 8,
+      "overheadCost": 40,
+      "targetSellPrice": 89
+    },
+    "savedRecipes": []
+  }
+}
