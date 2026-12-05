@@ -1,0 +1,1815 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ระบบบันทึกซื้อเข้า-คำนวณต้นทุน น้ำพริกกากหมู & รายรับ-รายจ่าย</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Prompt', 'sans-serif'],
+          },
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-stone-200/80 text-stone-900 font-sans antialiased selection:bg-amber-100">
+  <!-- คอนเทนเนอร์หลักขนาดเหมาะกับมือถือ (max-width 480px) -->
+  <div class="max-w-[480px] mx-auto min-h-screen bg-stone-50 pb-24 relative shadow-xl border-x border-stone-200">
+
+    <!-- 1. ส่วนหัว (Header) -->
+    <header class="bg-gradient-to-br from-emerald-800 via-emerald-700 to-amber-600 text-white px-4 pt-5 pb-8 rounded-b-3xl shadow-md">
+      <div class="flex items-center justify-between gap-2">
+        <h1 class="text-base sm:text-lg font-bold tracking-tight flex items-center gap-1.5">
+          <span>📦</span>
+          <span>ซื้อเข้า-คิดต้นทุน & รับ-จ่าย</span>
+        </h1>
+        <button type="button" onclick="exportBackupJson()"
+          class="text-xs bg-amber-400 hover:bg-amber-300 text-stone-950 active:scale-95 transition px-3 py-2 rounded-xl font-bold shadow-xs shrink-0 flex items-center gap-1">
+          <span>📥</span>
+          <span>บันทึกไฟล์ JSON</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- การ์ดสรุปด้านบน 3 ช่อง (ยอดซื้อเข้าสินค้า, รายจ่ายอื่น ๆ, รายรับรวมทั้งหมด & กำไร/คงเหลือสุทธิ) -->
+    <section class="px-4 -mt-5 grid grid-cols-2 gap-2.5">
+      <div class="bg-white rounded-2xl p-3 shadow-sm border border-stone-200/90">
+        <div class="text-[11px] text-stone-500 font-medium">ยอดซื้อเข้าสินค้า</div>
+        <div class="text-base font-bold text-amber-600 mt-0.5 truncate" id="sumPurchase">0.00 ฿</div>
+      </div>
+      <div class="bg-white rounded-2xl p-3 shadow-sm border border-stone-200/90">
+        <div class="text-[11px] text-stone-500 font-medium">รายจ่ายอื่น ๆ</div>
+        <div class="text-base font-bold text-rose-600 mt-0.5 truncate" id="sumExpense">0.00 ฿</div>
+      </div>
+      <div class="col-span-2 bg-gradient-to-r from-emerald-50 to-amber-50 rounded-2xl p-3.5 shadow-sm border border-emerald-200/90 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <div class="text-[11px] text-emerald-800 font-medium">รายรับรวมทั้งหมด</div>
+          <div class="text-base font-bold text-emerald-700 mt-0.5 truncate" id="sumIncome">0.00 ฿</div>
+        </div>
+        <div class="text-right min-w-0">
+          <div class="text-[11px] text-stone-700 font-medium">กำไร/คงเหลือสุทธิ</div>
+          <div class="text-base font-bold text-emerald-700 mt-0.5 truncate" id="sumNet">0.00 ฿</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- เนื้อหาหลักทั้ง 4 แท็บ -->
+    <main class="p-4 space-y-4">
+
+      <!-- ======================================================== -->
+      <!-- แท็บที่ 1: ⚖️ ซื้อเข้า                                    -->
+      <!-- ======================================================== -->
+      <div id="tab-purchase" class="tab-pane space-y-4">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-stone-200/90">
+          <h2 class="text-base font-bold text-stone-800 mb-3 flex items-center gap-2">
+            <span>⚖️</span> บันทึกซื้อเข้า
+          </h2>
+          <form id="purchaseForm" class="space-y-3">
+            <div>
+              <label for="itemName" class="block text-xs font-semibold text-stone-700 mb-1">ชื่อวัตถุดิบ/สินค้า</label>
+              <input type="text" id="itemName" required
+                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-stone-50/50 focus:bg-white" />
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label for="itemWeight" class="block text-xs font-semibold text-stone-700 mb-1">น้ำหนัก/ปริมาณ</label>
+                <input type="number" id="itemWeight" step="0.01" min="0.01" required
+                  class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-stone-50/50 focus:bg-white" />
+              </div>
+              <div>
+                <label for="itemUnit" class="block text-xs font-semibold text-stone-700 mb-1">หน่วย</label>
+                <select id="itemUnit"
+                  class="w-full px-3 py-2.5 text-sm rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-stone-50/50 focus:bg-white">
+                  <option value="กก.">กก.</option>
+                  <option value="กรัม">กรัม</option>
+                  <option value="ขีด">ขีด</option>
+                  <option value="ชิ้น/หน่วย">ชิ้น/หน่วย</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label for="itemPrice" class="block text-xs font-semibold text-stone-700 mb-1">ราคารวม (บาท)</label>
+              <input type="number" id="itemPrice" step="0.01" min="0.01" required
+                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-stone-50/50 focus:bg-white" />
+            </div>
+
+            <!-- พรีวิวต้นทุนต่อหน่วยและต้นทุนต่อกรัมแบบเรียลไทม์ -->
+            <div class="bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2.5 space-y-1">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-medium text-amber-900">ต้นทุนต่อหน่วย</span>
+                <strong id="liveCostPerUnit" class="text-sm font-bold text-amber-700">0.00 ฿ / กก.</strong>
+              </div>
+              <div id="liveCostPerGramRow" class="flex items-center justify-between text-[11px] text-amber-800/90 border-t border-amber-200/70 pt-1">
+                <span>ต้นทุนต่อกรัม</span>
+                <strong id="liveCostPerGram">0.0000 ฿ / กรัม</strong>
+              </div>
+            </div>
+
+            <button type="submit"
+              class="w-full py-3 px-4 bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 active:scale-[0.99] text-white font-semibold text-sm rounded-xl shadow-sm transition">
+              + บันทึกซื้อเข้า
+            </button>
+          </form>
+        </div>
+
+        <!-- ประวัติการซื้อเข้า -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-stone-200/90">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-base font-bold text-stone-800 flex items-center gap-2">
+              <span>📋</span> ประวัติการซื้อเข้า
+            </h2>
+            <span id="purchaseCount" class="text-xs font-medium text-stone-600 bg-stone-100 px-2.5 py-0.5 rounded-full">0 รายการ</span>
+          </div>
+          <div id="purchaseList" class="divide-y divide-stone-100"></div>
+        </div>
+      </div>
+
+      <!-- ======================================================== -->
+      <!-- แท็บที่ 2: 🍲 สูตร/ราคาขาย                                -->
+      <!-- ======================================================== -->
+      <div id="tab-recipe" class="tab-pane hidden space-y-4">
+
+        <!-- หัวข้อที่ 1: จัดการส่วนผสมในสูตร -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-stone-200/90 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-base font-bold text-stone-800 flex items-center gap-1.5">
+              <span>🍲</span> 1. จัดการส่วนผสมในสูตร
+            </h2>
+            <button type="button" onclick="clearRecipeIngredients()"
+              class="text-xs text-rose-600 hover:bg-rose-50 font-medium px-2.5 py-1 rounded-lg border border-rose-200 transition shrink-0">
+              ล้างส่วนผสม
+            </button>
+          </div>
+
+          <!-- ปุ่มเลือกวัตถุดิบทั้งหมดลงสูตรในคลิกเดียว -->
+          <button type="button" onclick="importAllPurchasesToRecipe()"
+            class="w-full py-2.5 px-3 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 active:scale-[0.99] text-stone-950 font-bold text-xs sm:text-sm rounded-xl shadow-xs transition flex items-center justify-center gap-1.5">
+            <span>⚡ เลือกวัตถุดิบทั้งหมดลงสูตร</span>
+          </button>
+
+          <!-- เลือกเพิ่มทีละรายการ -->
+          <div class="bg-stone-50 p-3 rounded-xl border border-stone-200 space-y-2.5">
+            <div>
+              <label for="ingSelectPurchase" class="block text-[11px] font-semibold text-stone-700 mb-1">เลือกวัตถุดิบจากรายการซื้อเข้า</label>
+              <select id="ingSelectPurchase" onchange="onSelectPurchaseIngredient()"
+                class="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                <option value="">-- เลือกวัตถุดิบ --</option>
+              </select>
+            </div>
+
+            <div class="grid grid-cols-12 gap-2">
+              <div class="col-span-6">
+                <label class="block text-[10px] font-semibold text-stone-600 mb-0.5">ชื่อวัตถุดิบ</label>
+                <input type="text" id="ingName"
+                  class="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+              </div>
+              <div class="col-span-3">
+                <label class="block text-[10px] font-semibold text-stone-600 mb-0.5">ปริมาณที่ใช้</label>
+                <input type="number" id="ingAmount" step="0.01" min="0" oninput="onIngManualCalc()"
+                  class="w-full px-2.5 py-2 text-xs rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+              </div>
+              <div class="col-span-3">
+                <label class="block text-[10px] font-semibold text-stone-600 mb-0.5">หน่วย</label>
+                <select id="ingUnit" onchange="onIngManualCalc()"
+                  class="w-full px-2 py-2 text-xs rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                  <option value="กรัม">กรัม</option>
+                  <option value="ขีด">ขีด</option>
+                  <option value="กก.">กก.</option>
+                  <option value="ชิ้น/หน่วย">ชิ้น/หน่วย</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-12 gap-2 items-end">
+              <div class="col-span-6">
+                <label class="block text-[10px] font-semibold text-stone-600 mb-0.5">ราคาต่อหน่วย (฿/<span id="ingUnitLabel">กรัม</span>)</label>
+                <input type="number" id="ingUnitPrice" step="0.0001" min="0" oninput="onIngManualCalc()"
+                  class="w-full px-3 py-2 text-xs rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+              </div>
+              <div class="col-span-6">
+                <label class="block text-[10px] font-semibold text-stone-600 mb-0.5">ค่าวัตถุดิบ (บาท)</label>
+                <input type="number" id="ingTotalCost" step="0.01" min="0" oninput="onIngTotalCostOverride()"
+                  class="w-full px-3 py-2 text-xs font-bold text-emerald-800 rounded-xl border border-stone-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+              </div>
+            </div>
+
+            <button type="button" onclick="addIngredientToRecipe()"
+              class="w-full py-2.5 px-3 bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white text-xs font-semibold rounded-xl shadow-xs transition">
+              + เพิ่มลงสูตร
+            </button>
+          </div>
+
+          <!-- รายการส่วนผสมในสูตร -->
+          <div>
+            <div class="flex items-center justify-between text-xs font-semibold text-stone-600 mb-1.5">
+              <span>ส่วนผสมในสูตร (<span id="recipeIngCount">0</span> รายการ)</span>
+            </div>
+            <div id="recipeIngredientList" class="divide-y divide-stone-100 border border-stone-200/90 rounded-xl px-3 bg-white"></div>
+
+            <!-- แถบสรุปด้านล่างรายการส่วนผสม -->
+            <div class="mt-3 bg-gradient-to-r from-amber-50 to-orange-50/80 border border-amber-200 rounded-xl p-3 space-y-1.5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-semibold text-amber-950">น้ำหนักส่วนผสมดิบรวม (กรัม)</span>
+                <strong class="text-sm font-bold text-amber-800">
+                  <span id="rawTotalGramsDisplay">0</span> กรัม
+                </strong>
+              </div>
+              <div class="flex items-center justify-between border-t border-amber-200/70 pt-1.5">
+                <span class="text-xs font-semibold text-emerald-900">รวมค่าวัตถุดิบ (บาท)</span>
+                <strong class="text-sm font-bold text-emerald-700" id="recipeIngSubtotal">0.00 บาท</strong>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- หัวข้อที่ 2: แพ็กเกจและปริมาณที่ตักขายได้จริง -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-stone-200/90 space-y-3">
+          <h2 class="text-base font-bold text-stone-800 flex items-center gap-1.5">
+            <span>📦</span> 2. แพ็กเกจและปริมาณที่ตักขายได้จริง
+          </h2>
+
+          <div class="bg-emerald-50/80 border border-emerald-200 rounded-xl p-3 space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <label for="netYieldGrams" class="text-xs font-bold text-emerald-950">น้ำหนักสุทธิหลังเจียว/ปรุงจริง (กรัม)</label>
+              <button type="button" onclick="copyRawWeightToNet()"
+                class="text-[11px] bg-amber-600 hover:bg-amber-700 active:scale-95 text-white px-2.5 py-1.5 rounded-lg font-semibold transition shrink-0 shadow-xs">
+                ใช้ค่าน้ำหนักดิบรวม
+              </button>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <input type="number" id="netYieldGrams" step="1" min="1" value="1250" oninput="recalcRecipe()"
+                class="w-full px-3 py-2 text-sm font-bold text-emerald-950 rounded-xl border border-emerald-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+              <div class="shrink-0 bg-white border border-emerald-200 rounded-xl px-2.5 py-2 text-center min-w-[112px]">
+                <div class="text-[9px] text-stone-500">% น้ำหนักคงเหลือ</div>
+                <div class="text-xs font-bold text-emerald-700" id="yieldPercentDisplay">0%</div>
+              </div>
+            </div>
+
+            <div>
+              <label for="packWeightGrams" class="block text-xs font-semibold text-stone-700 mb-1">ขนาดบรรจุต่อกระปุก (กรัม)</label>
+              <input type="number" id="packWeightGrams" step="1" min="1" value="100" oninput="recalcRecipe()"
+                class="w-full px-3 py-2 text-sm font-bold text-stone-800 rounded-xl border border-emerald-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+
+            <!-- ผลลัพธ์จำนวนกระปุกที่ตักได้จริง & ต้นทุนวัตถุดิบต่อกระปุก -->
+            <div class="bg-white rounded-xl p-3 border-2 border-emerald-400/80 space-y-2">
+              <div class="flex items-center justify-between">
+                <div>
+                  <div class="text-[11px] text-stone-500 font-medium">จำนวนกระปุกที่ตักได้จริง</div>
+                  <div class="text-base font-bold text-emerald-700 mt-0.5">
+                    <span id="calcFullPacksDisplay">0</span> กระปุก
+                  </div>
+                </div>
+                <div class="text-right">
+                  <div class="text-[11px] text-stone-500">เศษกรัมที่เหลือ</div>
+                  <div class="text-xs font-bold text-amber-700 mt-0.5">
+                    <span id="calcLeftoverGramsDisplay">0</span> กรัม
+                  </div>
+                </div>
+              </div>
+              <div class="flex items-center justify-between border-t border-stone-200 pt-2">
+                <span class="text-xs font-medium text-stone-600">ต้นทุนวัตถุดิบต่อกระปุก</span>
+                <strong class="text-sm font-bold text-amber-700" id="ingCostPerPackDisplay">0.00 ฿</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label for="pkgCostPerUnit" class="block text-xs font-semibold text-stone-700 mb-1">ค่ากระปุก/สติกเกอร์ต่อใบ (บาท)</label>
+              <input type="number" id="pkgCostPerUnit" step="0.01" min="0" value="8" oninput="recalcRecipe()"
+                class="w-full px-3 py-2 text-sm rounded-xl border border-stone-300 bg-stone-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+            <div>
+              <label for="overheadCost" class="block text-xs font-semibold text-stone-700 mb-1">ค่าแก๊ส/ต้นทุนแฝงต่อรอบ (บาท)</label>
+              <input type="number" id="overheadCost" step="0.01" min="0" value="40" oninput="recalcRecipe()"
+                class="w-full px-3 py-2 text-sm rounded-xl border border-stone-300 bg-stone-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+            </div>
+          </div>
+        </div>
+
+        <!-- หัวข้อที่ 3: คำนวณต้นทุน & ตั้งราคาขาย -->
+        <div class="bg-gradient-to-br from-emerald-950 via-stone-900 to-amber-950 text-white rounded-2xl p-4 shadow-md space-y-3.5">
+          <h2 class="text-base font-bold flex items-center gap-1.5 text-amber-300 border-b border-white/15 pb-2.5">
+            <span>🏷️</span> 3. คำนวณต้นทุน & ตั้งราคาขาย
+          </h2>
+
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="bg-white/10 rounded-xl p-2.5">
+              <div class="text-[10px] text-stone-300">ต้นทุนรวมทั้งหมดต่อรอบ</div>
+              <div class="text-sm font-bold text-white mt-0.5" id="resBatchCost">0.00 ฿</div>
+            </div>
+            <div class="bg-amber-500/25 border border-amber-400/60 rounded-xl p-2.5">
+              <div class="text-[10px] text-amber-200">ต้นทุนรวมต่อกระปุก</div>
+              <div class="text-base font-bold text-amber-300 mt-0.5" id="resCostPerPack">0.00 ฿</div>
+            </div>
+            <div class="bg-white/10 rounded-xl p-2.5">
+              <div class="text-[10px] text-stone-300">ต้นทุนต่อกรัม</div>
+              <div class="text-sm font-bold text-amber-300 mt-0.5" id="resCostPerGram">0.00 ฿</div>
+            </div>
+          </div>
+
+          <!-- ราคาขายแนะนำ 3 ระดับ -->
+          <div>
+            <div class="text-[11px] text-stone-300 mb-1.5">ราคาขายแนะนำ 3 ระดับ</div>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" onclick="applySuggestedPrice('wholesale')"
+                class="bg-white/10 hover:bg-white/15 active:scale-95 transition rounded-xl p-2 text-left border border-white/10">
+                <div class="text-[10px] text-sky-300 font-semibold">ขายส่ง</div>
+                <div class="text-sm font-bold text-white mt-0.5" id="sugWholesale">0 ฿</div>
+                <div class="text-[10px] text-stone-300 mt-0.5" id="sugWholesaleProfit">+0 ฿</div>
+              </button>
+              <button type="button" onclick="applySuggestedPrice('standard')"
+                class="bg-emerald-500/25 hover:bg-emerald-500/35 active:scale-95 transition rounded-xl p-2 text-left border border-emerald-400/50">
+                <div class="text-[10px] text-emerald-300 font-semibold">แนะนำทั่วไป</div>
+                <div class="text-sm font-bold text-white mt-0.5" id="sugStandard">0 ฿</div>
+                <div class="text-[10px] text-emerald-200 mt-0.5" id="sugStandardProfit">+0 ฿</div>
+              </button>
+              <button type="button" onclick="applySuggestedPrice('premium')"
+                class="bg-amber-500/20 hover:bg-amber-500/30 active:scale-95 transition rounded-xl p-2 text-left border border-amber-400/40">
+                <div class="text-[10px] text-amber-300 font-semibold">พรีเมียม</div>
+                <div class="text-sm font-bold text-white mt-0.5" id="sugPremium">0 ฿</div>
+                <div class="text-[10px] text-amber-200 mt-0.5" id="sugPremiumProfit">+0 ฿</div>
+              </button>
+            </div>
+          </div>
+
+          <!-- ช่องกรอกราคาขายจริงต่อกระปุก (บาท) -->
+          <div class="bg-white/10 rounded-xl p-3 space-y-2.5 border border-white/15">
+            <div class="flex items-center justify-between gap-2">
+              <label for="targetSellPrice" class="text-xs font-semibold text-white">ราคาขายจริงต่อกระปุก (บาท)</label>
+              <input type="number" id="targetSellPrice" step="1" min="0" value="89" oninput="recalcRecipe()"
+                class="w-28 px-3 py-1.5 text-right text-base font-bold text-stone-900 bg-amber-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-white" />
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 pt-2 border-t border-white/10 text-center">
+              <div class="bg-white/5 rounded-lg p-2">
+                <div class="text-[10px] text-stone-300">กำไรสุทธิต่อกระปุก</div>
+                <div class="text-xs sm:text-sm font-bold text-emerald-400 mt-0.5" id="resProfitPerPack">+0.00 ฿</div>
+              </div>
+              <div class="bg-white/5 rounded-lg p-2">
+                <div class="text-[10px] text-stone-300">อัตรากำไร (%)</div>
+                <div class="text-xs sm:text-sm font-bold text-emerald-400 mt-0.5" id="resMarginPct">0%</div>
+              </div>
+              <div class="bg-white/5 rounded-lg p-2">
+                <div class="text-[10px] text-stone-300">กำไรรวมทั้งรอบ</div>
+                <div class="text-xs sm:text-sm font-bold text-amber-300 mt-0.5" id="resTotalBatchProfit">+0.00 ฿</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- ช่องกรอกชื่อสูตร และ ปุ่มบันทึกสูตร -->
+          <div class="space-y-2 pt-1">
+            <div>
+              <label for="recipeName" class="block text-xs font-semibold text-stone-200 mb-1">ชื่อสูตร</label>
+              <input type="text" id="recipeName" value="น้ำพริกกากหมู สูตรดั้งเดิม" oninput="recalcRecipe()"
+                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-white/20 bg-white/10 text-white focus:outline-none focus:ring-2 focus:ring-amber-400 font-medium" />
+            </div>
+            <button type="button" onclick="saveCurrentRecipe()"
+              class="w-full py-3 px-4 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 active:scale-[0.99] text-stone-950 font-bold text-sm rounded-xl shadow-sm transition">
+              💾 บันทึกสูตร
+            </button>
+          </div>
+        </div>
+
+        <!-- การ์ดรายการสูตรที่บันทึกไว้ -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-stone-200/90 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-bold text-stone-800 flex items-center gap-2">
+              <span>📚</span> รายการสูตรที่บันทึกไว้
+            </h2>
+            <span id="savedRecipeCount" class="text-xs font-medium text-stone-600 bg-stone-100 px-2.5 py-0.5 rounded-full">0 สูตร</span>
+          </div>
+          <div id="savedRecipeList" class="divide-y divide-stone-100"></div>
+          <button type="button" onclick="exportBackupJson()"
+            class="w-full py-2.5 px-3 bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center justify-center gap-1.5">
+            <span>📥 บันทึกไฟล์ JSON</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- ======================================================== -->
+      <!-- แท็บที่ 3: 💰 รายรับ-จ่าย                                -->
+      <!-- ======================================================== -->
+      <div id="tab-cashflow" class="tab-pane hidden space-y-4">
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-stone-200/90">
+          <h2 class="text-base font-bold text-stone-800 mb-3 flex items-center gap-2">
+            <span>💰</span> บันทึกรายรับ-รายจ่าย
+          </h2>
+          <form id="cashflowForm" class="space-y-3">
+            <div>
+              <label for="cfType" class="block text-xs font-semibold text-stone-700 mb-1">ประเภท</label>
+              <select id="cfType"
+                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-stone-50/50 focus:bg-white">
+                <option value="income">รายรับ (+)</option>
+                <option value="expense">รายจ่าย (-)</option>
+              </select>
+            </div>
+            <div>
+              <label for="cfTitle" class="block text-xs font-semibold text-stone-700 mb-1">รายละเอียดรายการ</label>
+              <input type="text" id="cfTitle" required
+                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-stone-50/50 focus:bg-white" />
+            </div>
+            <div>
+              <label for="cfAmount" class="block text-xs font-semibold text-stone-700 mb-1">จำนวนเงิน (บาท)</label>
+              <input type="number" id="cfAmount" step="0.01" min="0.01" required
+                class="w-full px-3.5 py-2.5 text-sm rounded-xl border border-stone-300 focus:outline-none focus:ring-2 focus:ring-emerald-600 bg-stone-50/50 focus:bg-white" />
+            </div>
+            <button type="submit"
+              class="w-full py-3 px-4 bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 active:scale-[0.99] text-white font-semibold text-sm rounded-xl shadow-sm transition">
+              + บันทึกรายการ
+            </button>
+          </form>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-stone-200/90">
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-base font-bold text-stone-800 flex items-center gap-2">
+              <span>🧾</span> ประวัติรายรับ-รายจ่าย
+            </h2>
+            <span id="cashflowCount" class="text-xs font-medium text-stone-600 bg-stone-100 px-2.5 py-0.5 rounded-full">0 รายการ</span>
+          </div>
+          <div id="cashflowList" class="divide-y divide-stone-100"></div>
+        </div>
+      </div>
+
+      <!-- ======================================================== -->
+      <!-- แท็บที่ 4: 📊 สรุปต้นทุน/กำไร                            -->
+      <!-- ======================================================== -->
+      <div id="tab-summary" class="tab-pane hidden space-y-4">
+
+        <!-- สรุปผลประกอบการ -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-stone-200/90 space-y-3">
+          <h2 class="text-base font-bold text-stone-800 flex items-center gap-2">
+            <span>📈</span> สรุปผลประกอบการ
+          </h2>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
+              <div class="text-[11px] text-emerald-800 font-medium">รายรับรวม</div>
+              <div class="text-base font-bold text-emerald-700 mt-0.5" id="repIncome">0.00 ฿</div>
+            </div>
+            <div class="bg-amber-50 border border-amber-200 rounded-xl p-3">
+              <div class="text-[11px] text-amber-900 font-medium">ต้นทุนซื้อเข้า</div>
+              <div class="text-base font-bold text-amber-700 mt-0.5" id="repPurchase">0.00 ฿</div>
+            </div>
+            <div class="bg-rose-50 border border-rose-200 rounded-xl p-3">
+              <div class="text-[11px] text-rose-800 font-medium">รายจ่ายอื่น ๆ</div>
+              <div class="text-base font-bold text-rose-600 mt-0.5" id="repOtherExpense">0.00 ฿</div>
+            </div>
+            <div class="bg-stone-100 border border-stone-200 rounded-xl p-3">
+              <div class="text-[11px] text-stone-700 font-medium">รายจ่ายรวม</div>
+              <div class="text-base font-bold text-stone-800 mt-0.5" id="repTotalExpense">0.00 ฿</div>
+            </div>
+          </div>
+
+          <div class="bg-gradient-to-r from-emerald-800 to-emerald-700 text-white rounded-xl p-3.5 flex items-center justify-between">
+            <div>
+              <div class="text-xs text-emerald-100">กำไร/ขาดทุนสุทธิ</div>
+              <div class="text-xl font-bold mt-0.5" id="repNetProfit">0.00 ฿</div>
+            </div>
+            <div class="text-right">
+              <div class="text-xs text-emerald-100">อัตรากำไร (%)</div>
+              <div class="text-xl font-bold text-amber-300 mt-0.5" id="repProfitMargin">0.0%</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- สรุปต้นทุนเฉลี่ยต่อหน่วยและต่อกรัม แยกตามชื่อวัตถุดิบ -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border border-stone-200/90">
+          <h2 class="text-base font-bold text-stone-800 flex items-center gap-2 mb-3">
+            <span>📊</span> สรุปต้นทุนเฉลี่ยแยกตามวัตถุดิบ
+          </h2>
+          <div id="costSummaryList" class="divide-y divide-stone-100"></div>
+        </div>
+
+        <!-- การ์ด 💾 บันทึกและกู้คืนข้อมูล (ไฟล์ JSON) -->
+        <div class="bg-white rounded-2xl p-4 shadow-sm border-2 border-amber-300/80 space-y-3">
+          <h2 class="text-base font-bold text-stone-800 flex items-center gap-2">
+            <span>💾</span> บันทึกและกู้คืนข้อมูล (ไฟล์ JSON)
+          </h2>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button type="button" onclick="exportBackupJson()"
+              class="py-3 px-3 bg-gradient-to-r from-emerald-700 to-emerald-600 hover:from-emerald-800 hover:to-emerald-700 active:scale-95 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center justify-center gap-1.5">
+              <span>📥 บันทึกเป็นไฟล์ JSON (.json)</span>
+            </button>
+
+            <label for="restoreFileInput"
+              class="py-3 px-3 bg-amber-100 hover:bg-amber-200 active:scale-95 text-amber-950 font-bold text-xs rounded-xl border border-amber-300 text-center cursor-pointer transition flex items-center justify-center gap-1.5">
+              <span>📤 นำเข้าไฟล์ JSON (.json)</span>
+            </label>
+            <input type="file" id="restoreFileInput" accept=".json,application/json" class="hidden" onchange="importBackupJson(event)" />
+          </div>
+
+          <div class="pt-2 border-t border-stone-200 flex justify-end">
+            <button type="button" onclick="openConfirmModal()"
+              class="py-2 px-3 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-semibold text-xs rounded-xl transition">
+              🗑️ ล้างข้อมูลทั้งหมด
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+    </main>
+
+    <!-- 2. แถบเมนูด้านล่าง (Bottom Navigation) 4 แท็บ -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] bg-white/95 backdrop-blur-md border-t border-stone-200 grid grid-cols-4 gap-1 px-1.5 py-2 z-40">
+      <button type="button" onclick="switchTab('purchase', this)"
+        class="nav-btn active flex flex-col items-center justify-center py-2 px-1 rounded-xl text-[11px] font-semibold transition bg-emerald-50 text-emerald-800">
+        <span class="text-base mb-0.5">⚖️</span>
+        <span>ซื้อเข้า</span>
+      </button>
+      <button type="button" onclick="switchTab('recipe', this)"
+        class="nav-btn flex flex-col items-center justify-center py-2 px-1 rounded-xl text-[11px] font-semibold transition text-stone-500 hover:bg-stone-50">
+        <span class="text-base mb-0.5">🍲</span>
+        <span>สูตร/ราคาขาย</span>
+      </button>
+      <button type="button" onclick="switchTab('cashflow', this)"
+        class="nav-btn flex flex-col items-center justify-center py-2 px-1 rounded-xl text-[11px] font-semibold transition text-stone-500 hover:bg-stone-50">
+        <span class="text-base mb-0.5">💰</span>
+        <span>รายรับ-จ่าย</span>
+      </button>
+      <button type="button" onclick="switchTab('summary', this)"
+        class="nav-btn flex flex-col items-center justify-center py-2 px-1 rounded-xl text-[11px] font-semibold transition text-stone-500 hover:bg-stone-50">
+        <span class="text-base mb-0.5">📊</span>
+        <span>สรุปต้นทุน/กำไร</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Toast แจ้งเตือน -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 bg-stone-900 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-200 z-50 text-center max-w-[90vw]">
+    บันทึกสำเร็จ
+  </div>
+
+  <!-- Modal ยืนยันการล้างข้อมูลทั้งหมด -->
+  <div id="confirmModal" class="fixed inset-0 bg-stone-900/50 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-2xl max-w-xs w-full p-5 shadow-xl border border-stone-200">
+      <h3 class="text-base font-bold text-stone-900">ยืนยันล้างข้อมูลทั้งหมด?</h3>
+      <div class="grid grid-cols-2 gap-2.5 mt-4">
+        <button type="button" onclick="closeConfirmModal()" class="py-2.5 px-3 rounded-xl border border-stone-300 text-stone-700 text-xs font-semibold hover:bg-stone-50">
+          ยกเลิก
+        </button>
+        <button type="button" onclick="confirmClearAllData()" class="py-2.5 px-3 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">
+          ยืนยันล้างข้อมูล
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'namphrik_cost_cashflow_json_v1';
+    let state = null;
+    let editingPurchaseId = null;
+    let editingIngredientId = null;
+    let suggestedPrices = { wholesale: 0, standard: 0, premium: 0 };
+
+    function getDefaultState() {
+      const nowStr = new Date().toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' });
+      const baseTime = Date.now();
+
+      return {
+        purchases: [
+          { id: baseTime - 40000, name: 'มันหมูแข็ง', weight: 2, unit: 'กก.', price: 180, costPerUnit: 90, date: nowStr },
+          { id: baseTime - 30000, name: 'หอมแดงซอย', weight: 1, unit: 'กก.', price: 65, costPerUnit: 65, date: nowStr },
+          { id: baseTime - 20000, name: 'กระเทียมไทย', weight: 1, unit: 'กก.', price: 95, costPerUnit: 95, date: nowStr },
+          { id: baseTime - 10000, name: 'พริกแห้งและเครื่องปรุง', weight: 1, unit: 'กก.', price: 140, costPerUnit: 140, date: nowStr }
+        ],
+        cashflows: [
+          { id: baseTime - 5000, type: 'income', title: 'ขายน้ำพริกกากหมู 10 กระปุก', amount: 890, date: nowStr },
+          { id: baseTime - 40000, type: 'expense', title: 'ซื้อเข้า: มันหมูแข็ง (2 กก.)', amount: 180, date: nowStr, linkedPurchaseId: baseTime - 40000 },
+          { id: baseTime - 30000, type: 'expense', title: 'ซื้อเข้า: หอมแดงซอย (1 กก.)', amount: 65, date: nowStr, linkedPurchaseId: baseTime - 30000 },
+          { id: baseTime - 20000, type: 'expense', title: 'ซื้อเข้า: กระเทียมไทย (1 กก.)', amount: 95, date: nowStr, linkedPurchaseId: baseTime - 20000 },
+          { id: baseTime - 10000, type: 'expense', title: 'ซื้อเข้า: พริกแห้งและเครื่องปรุง (1 กก.)', amount: 140, date: nowStr, linkedPurchaseId: baseTime - 10000 }
+        ],
+        draftRecipe: {
+          name: 'น้ำพริกกากหมู สูตรดั้งเดิม',
+          ingredients: [
+            { id: 101, name: 'มันหมูแข็ง', amount: 2, unit: 'กก.', unitPrice: 90, cost: 180 },
+            { id: 102, name: 'หอมแดงซอย', amount: 500, unit: 'กรัม', unitPrice: 0.065, cost: 32.5 },
+            { id: 103, name: 'กระเทียมไทย', amount: 400, unit: 'กรัม', unitPrice: 0.095, cost: 38 },
+            { id: 104, name: 'พริกแห้งและเครื่องปรุง', amount: 300, unit: 'กรัม', unitPrice: 0.14, cost: 42 }
+          ],
+          netYieldGrams: 1250,
+          packWeightGrams: 100,
+          pkgCostPerUnit: 8,
+          overheadCost: 40,
+          targetSellPrice: 89
+        },
+        savedRecipes: []
+      };
+    }
+
+    function normalizeState(rawObj) {
+      const def = getDefaultState();
+      const src = rawObj && rawObj.data ? rawObj.data : rawObj;
+      if (!src || typeof src !== 'object') return def;
+
+      return {
+        purchases: Array.isArray(src.purchases) ? src.purchases : [],
+        cashflows: Array.isArray(src.cashflows) ? src.cashflows : [],
+        draftRecipe: src.draftRecipe && typeof src.draftRecipe === 'object'
+          ? {
+              name: src.draftRecipe.name || 'น้ำพริกกากหมู สูตรดั้งเดิม',
+              ingredients: Array.isArray(src.draftRecipe.ingredients) ? src.draftRecipe.ingredients : [],
+              netYieldGrams: Number(src.draftRecipe.netYieldGrams) || 1000,
+              packWeightGrams: Number(src.draftRecipe.packWeightGrams) || 100,
+              pkgCostPerUnit: Number(src.draftRecipe.pkgCostPerUnit) || 0,
+              overheadCost: Number(src.draftRecipe.overheadCost) || 0,
+              targetSellPrice: Number(src.draftRecipe.targetSellPrice) || 0
+            }
+          : def.draftRecipe,
+        savedRecipes: Array.isArray(src.savedRecipes) ? src.savedRecipes : []
+      };
+    }
+
+    async function initApp() {
+      let loadedFromStorage = false;
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          state = normalizeState(JSON.parse(raw));
+          loadedFromStorage = true;
+        }
+      } catch (e) {
+        console.error(e);
+      }
+
+      if (!loadedFromStorage) {
+        let loadedFromRemoteJson = false;
+        try {
+          if (window.location.protocol === 'http:' || window.location.protocol === 'https:') {
+            const res = await fetch('./data.json', { cache: 'no-store' });
+            if (res.ok) {
+              const json = await res.json();
+              state = normalizeState(json);
+              saveState();
+              loadedFromRemoteJson = true;
+            }
+          }
+        } catch (err) {
+          // โหลด ./data.json แบบเงียบ ๆ
+        }
+
+        if (!loadedFromRemoteJson) {
+          state = getDefaultState();
+          saveState();
+        }
+      }
+
+      updateLiveCost();
+      syncInputsFromDraftRecipe();
+      renderAll();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.remove('opacity-0');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0');
+      }, 2400);
+    }
+
+    function formatMoney(num) {
+      return Number(num || 0).toLocaleString('th-TH', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }) + ' ฿';
+    }
+
+    function formatNumber(num, maxDigits = 2) {
+      return Number(num || 0).toLocaleString('th-TH', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: maxDigits
+      });
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function isWeightUnit(unit) {
+      return unit === 'กก.' || unit === 'กรัม' || unit === 'ขีด';
+    }
+
+    function toGrams(amount, unit) {
+      const val = Number(amount) || 0;
+      if (unit === 'กก.') return val * 1000;
+      if (unit === 'ขีด') return val * 100;
+      if (unit === 'กรัม') return val;
+      return 0;
+    }
+
+    function convertUnitRatio(fromUnit, toUnit) {
+      const weightToGrams = { 'กรัม': 1, 'ขีด': 100, 'กก.': 1000 };
+      if (weightToGrams[fromUnit] && weightToGrams[toUnit]) {
+        return weightToGrams[fromUnit] / weightToGrams[toUnit];
+      }
+      if (fromUnit === toUnit) return 1;
+      return null;
+    }
+
+    function switchTab(tabName, btnEl) {
+      document.querySelectorAll('.tab-pane').forEach(el => el.classList.add('hidden'));
+      document.querySelectorAll('.nav-btn').forEach(el => {
+        el.classList.remove('active', 'bg-emerald-50', 'text-emerald-800');
+        el.classList.add('text-stone-500');
+      });
+
+      document.getElementById('tab-' + tabName).classList.remove('hidden');
+      btnEl.classList.add('active', 'bg-emerald-50', 'text-emerald-800');
+      btnEl.classList.remove('text-stone-500');
+      renderAll();
+    }
+
+    // ========================================================
+    // แท็บที่ 1: ⚖️ ซื้อเข้า
+    // ========================================================
+    const weightInput = document.getElementById('itemWeight');
+    const priceInput = document.getElementById('itemPrice');
+    const unitSelect = document.getElementById('itemUnit');
+    const liveCostEl = document.getElementById('liveCostPerUnit');
+    const liveCostGramRow = document.getElementById('liveCostPerGramRow');
+    const liveCostGramEl = document.getElementById('liveCostPerGram');
+
+    function updateLiveCost() {
+      const w = parseFloat(weightInput.value);
+      const p = parseFloat(priceInput.value);
+      const u = unitSelect.value;
+
+      if (w > 0 && p > 0) {
+        const costPerUnit = p / w;
+        liveCostEl.textContent = `${formatMoney(costPerUnit)} / ${u}`;
+        if (isWeightUnit(u)) {
+          const grams = toGrams(w, u);
+          liveCostGramRow.classList.remove('hidden');
+          liveCostGramEl.textContent = `${(p / grams).toFixed(4)} ฿ / กรัม`;
+        } else {
+          liveCostGramRow.classList.add('hidden');
+        }
+      } else {
+        liveCostEl.textContent = `0.00 ฿ / ${u}`;
+        if (isWeightUnit(u)) {
+          liveCostGramRow.classList.remove('hidden');
+          liveCostGramEl.textContent = `0.0000 ฿ / กรัม`;
+        } else {
+          liveCostGramRow.classList.add('hidden');
+        }
+      }
+    }
+
+    weightInput.addEventListener('input', updateLiveCost);
+    priceInput.addEventListener('input', updateLiveCost);
+    unitSelect.addEventListener('change', updateLiveCost);
+
+    document.getElementById('purchaseForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      const name = document.getElementById('itemName').value.trim();
+      const weight = parseFloat(weightInput.value);
+      const unit = unitSelect.value;
+      const price = parseFloat(priceInput.value);
+
+      if (!name || !(weight > 0) || !(price > 0)) return;
+
+      const costPerUnit = price / weight;
+      const nowStr = new Date().toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' });
+      const purchaseId = Date.now();
+
+      state.purchases.unshift({
+        id: purchaseId,
+        name,
+        weight,
+        unit,
+        price,
+        costPerUnit,
+        date: nowStr
+      });
+
+      state.cashflows.unshift({
+        id: purchaseId + 1,
+        type: 'expense',
+        title: `ซื้อเข้า: ${name} (${formatNumber(weight)} ${unit})`,
+        amount: price,
+        date: nowStr,
+        linkedPurchaseId: purchaseId
+      });
+
+      saveState();
+      this.reset();
+      updateLiveCost();
+      renderAll();
+      showToast('บันทึกซื้อเข้าเรียบร้อย');
+    });
+
+    function startEditPurchase(id) {
+      editingPurchaseId = id;
+      renderAll();
+    }
+
+    function cancelEditPurchase() {
+      editingPurchaseId = null;
+      renderAll();
+    }
+
+    function updateEditPurchasePreview(id) {
+      const wEl = document.getElementById(`edit-pur-weight-${id}`);
+      const uEl = document.getElementById(`edit-pur-unit-${id}`);
+      const pEl = document.getElementById(`edit-pur-price-${id}`);
+      const prevEl = document.getElementById(`edit-pur-preview-${id}`);
+      if (!wEl || !uEl || !pEl || !prevEl) return;
+
+      const w = parseFloat(wEl.value);
+      const p = parseFloat(pEl.value);
+      const u = uEl.value;
+      if (w > 0 && p > 0) {
+        prevEl.textContent = `${formatMoney(p / w)} / ${u}`;
+      } else {
+        prevEl.textContent = `0.00 ฿ / ${u}`;
+      }
+    }
+
+    function saveEditPurchase(id) {
+      const nameEl = document.getElementById(`edit-pur-name-${id}`);
+      const weightEl = document.getElementById(`edit-pur-weight-${id}`);
+      const unitEl = document.getElementById(`edit-pur-unit-${id}`);
+      const priceEl = document.getElementById(`edit-pur-price-${id}`);
+
+      const newName = nameEl ? nameEl.value.trim() : '';
+      const newWeight = parseFloat(weightEl ? weightEl.value : '0');
+      const newUnit = unitEl ? unitEl.value : 'กก.';
+      const newPrice = parseFloat(priceEl ? priceEl.value : '0');
+
+      if (!newName || !(newWeight > 0) || !(newPrice > 0)) {
+        showToast('กรุณากรอกข้อมูลให้ครบถ้วน');
+        return;
+      }
+
+      const newCostPerUnit = newPrice / newWeight;
+      const pIdx = state.purchases.findIndex(item => item.id === id);
+      const oldName = pIdx !== -1 ? state.purchases[pIdx].name : newName;
+
+      if (pIdx !== -1) {
+        state.purchases[pIdx] = {
+          ...state.purchases[pIdx],
+          name: newName,
+          weight: newWeight,
+          unit: newUnit,
+          price: newPrice,
+          costPerUnit: newCostPerUnit
+        };
+      }
+
+      const cfIdx = state.cashflows.findIndex(cf => cf.linkedPurchaseId === id);
+      if (cfIdx !== -1) {
+        state.cashflows[cfIdx] = {
+          ...state.cashflows[cfIdx],
+          title: `ซื้อเข้า: ${newName} (${formatNumber(newWeight)} ${newUnit})`,
+          amount: newPrice
+        };
+      }
+
+      const grouped = getGroupedIngredients();
+      state.draftRecipe.ingredients.forEach(ing => {
+        if (ing.name.toLowerCase() === oldName.toLowerCase() || ing.name.toLowerCase() === newName.toLowerCase()) {
+          ing.name = newName;
+          const match = grouped.find(g => g.name.toLowerCase() === newName.toLowerCase());
+          if (match) {
+            const avgBaseCost = match.totalPrice / match.totalWeight;
+            const ratio = convertUnitRatio(ing.unit, match.unit);
+            if (ratio !== null) {
+              ing.unitPrice = avgBaseCost * ratio;
+              ing.cost = ing.amount * ing.unitPrice;
+            }
+          }
+        }
+      });
+
+      editingPurchaseId = null;
+      saveState();
+      renderAll();
+      showToast('บันทึกการแก้ไขเรียบร้อย');
+    }
+
+    function deletePurchase(id) {
+      if (editingPurchaseId === id) editingPurchaseId = null;
+      state.purchases = state.purchases.filter(item => item.id !== id);
+      state.cashflows = state.cashflows.filter(cf => cf.linkedPurchaseId !== id);
+      saveState();
+      renderAll();
+      showToast('ลบรายการเรียบร้อย');
+    }
+
+    // ========================================================
+    // แท็บที่ 2: 🍲 สูตร/ราคาขาย
+    // ========================================================
+    function getGroupedIngredients() {
+      const grouped = {};
+      state.purchases.forEach(p => {
+        const key = `${p.name.toLowerCase()}__${p.unit}`;
+        if (!grouped[key]) {
+          grouped[key] = {
+            name: p.name,
+            unit: p.unit,
+            totalWeight: 0,
+            totalPrice: 0,
+            count: 0,
+            latestWeight: p.weight,
+            latestPrice: p.price,
+            latestCostPerUnit: p.costPerUnit
+          };
+        }
+        grouped[key].totalWeight += p.weight;
+        grouped[key].totalPrice += p.price;
+        grouped[key].count += 1;
+        grouped[key].latestWeight = p.weight;
+        grouped[key].latestPrice = p.price;
+        grouped[key].latestCostPerUnit = p.costPerUnit;
+      });
+      return Object.values(grouped);
+    }
+
+    function importAllPurchasesToRecipe() {
+      const grouped = getGroupedIngredients();
+      if (!grouped.length) {
+        showToast('ยังไม่มีรายการวัตถุดิบ');
+        return;
+      }
+
+      const existingNames = new Set(
+        state.draftRecipe.ingredients.map(i => i.name.trim().toLowerCase())
+      );
+
+      let addedCount = 0;
+      grouped.forEach(g => {
+        const key = g.name.trim().toLowerCase();
+        if (!existingNames.has(key)) {
+          const avgCostPerUnit = g.totalPrice / g.totalWeight;
+          const defaultAmount = g.latestWeight || 1;
+          state.draftRecipe.ingredients.push({
+            id: Date.now() + Math.floor(Math.random() * 100000),
+            name: g.name,
+            amount: defaultAmount,
+            unit: g.unit,
+            unitPrice: avgCostPerUnit,
+            cost: defaultAmount * avgCostPerUnit
+          });
+          addedCount++;
+        }
+      });
+
+      if (addedCount === 0) {
+        showToast('วัตถุดิบทั้งหมดอยู่ในสูตรแล้ว');
+        return;
+      }
+
+      saveState();
+      renderRecipeTab();
+      showToast(`เพิ่มวัตถุดิบลงสูตร ${addedCount} รายการ`);
+    }
+
+    function clearRecipeIngredients() {
+      editingIngredientId = null;
+      state.draftRecipe.ingredients = [];
+      saveState();
+      renderRecipeTab();
+      showToast('ล้างส่วนผสมแล้ว');
+    }
+
+    function populateIngredientDropdown() {
+      const select = document.getElementById('ingSelectPurchase');
+      const currentVal = select.value;
+      const grouped = getGroupedIngredients();
+      let html = '<option value="">-- เลือกวัตถุดิบ --</option>';
+      grouped.forEach((g, idx) => {
+        const latestCost = g.latestCostPerUnit || (g.totalPrice / g.totalWeight);
+        html += `<option value="${idx}">${escapeHtml(g.name)} (${formatMoney(latestCost)} / ${escapeHtml(g.unit)})</option>`;
+      });
+      select.innerHTML = html;
+      select.value = currentVal;
+    }
+
+    function onSelectPurchaseIngredient() {
+      const idx = document.getElementById('ingSelectPurchase').value;
+      const unitSelectEl = document.getElementById('ingUnit');
+      document.getElementById('ingUnitLabel').textContent = unitSelectEl.value;
+
+      if (idx === '') return;
+
+      const grouped = getGroupedIngredients();
+      const item = grouped[Number(idx)];
+      if (!item) return;
+
+      document.getElementById('ingName').value = item.name;
+      const baseUnitCost = item.latestCostPerUnit || (item.totalPrice / item.totalWeight);
+
+      if (item.unit === 'กก.') {
+        unitSelectEl.value = 'กรัม';
+        document.getElementById('ingAmount').value = 500;
+        const unitPriceGram = baseUnitCost / 1000;
+        document.getElementById('ingUnitPrice').value = Number(unitPriceGram.toFixed(4));
+      } else {
+        unitSelectEl.value = item.unit;
+        document.getElementById('ingAmount').value = item.unit === 'กรัม' ? 100 : 1;
+        document.getElementById('ingUnitPrice').value = Number(baseUnitCost.toFixed(4));
+      }
+
+      document.getElementById('ingUnitLabel').textContent = unitSelectEl.value;
+      onIngManualCalc();
+    }
+
+    function onIngManualCalc() {
+      const unitVal = document.getElementById('ingUnit').value;
+      document.getElementById('ingUnitLabel').textContent = unitVal;
+
+      const idx = document.getElementById('ingSelectPurchase').value;
+      if (idx !== '') {
+        const grouped = getGroupedIngredients();
+        const item = grouped[Number(idx)];
+        if (item) {
+          const baseUnitCost = item.latestCostPerUnit || (item.totalPrice / item.totalWeight);
+          const ratio = convertUnitRatio(unitVal, item.unit);
+          if (ratio !== null) {
+            document.getElementById('ingUnitPrice').value = Number((baseUnitCost * ratio).toFixed(4));
+          }
+        }
+      }
+
+      const amount = parseFloat(document.getElementById('ingAmount').value) || 0;
+      const unitPrice = parseFloat(document.getElementById('ingUnitPrice').value) || 0;
+      if (amount > 0 && unitPrice >= 0) {
+        document.getElementById('ingTotalCost').value = (amount * unitPrice).toFixed(2);
+      } else {
+        document.getElementById('ingTotalCost').value = '';
+      }
+    }
+
+    function onIngTotalCostOverride() {
+      const amount = parseFloat(document.getElementById('ingAmount').value) || 0;
+      const totalCost = parseFloat(document.getElementById('ingTotalCost').value) || 0;
+      if (amount > 0 && totalCost >= 0) {
+        document.getElementById('ingUnitPrice').value = Number((totalCost / amount).toFixed(4));
+      }
+    }
+
+    function addIngredientToRecipe() {
+      const name = document.getElementById('ingName').value.trim();
+      const amount = parseFloat(document.getElementById('ingAmount').value);
+      const unit = document.getElementById('ingUnit').value;
+      let unitPrice = parseFloat(document.getElementById('ingUnitPrice').value);
+      let cost = parseFloat(document.getElementById('ingTotalCost').value);
+
+      if (!name || !(amount > 0)) {
+        showToast('กรุณากรอกชื่อวัตถุดิบและปริมาณ');
+        return;
+      }
+
+      if (isNaN(cost) && !isNaN(unitPrice)) {
+        cost = amount * unitPrice;
+      } else if (isNaN(unitPrice) && !isNaN(cost)) {
+        unitPrice = cost / amount;
+      }
+
+      if (!(cost >= 0)) {
+        showToast('กรุณากรอกราคา');
+        return;
+      }
+
+      state.draftRecipe.ingredients.push({
+        id: Date.now(),
+        name,
+        amount,
+        unit,
+        unitPrice: unitPrice || 0,
+        cost
+      });
+
+      document.getElementById('ingSelectPurchase').value = '';
+      document.getElementById('ingName').value = '';
+      document.getElementById('ingAmount').value = '';
+      document.getElementById('ingUnitPrice').value = '';
+      document.getElementById('ingTotalCost').value = '';
+
+      saveState();
+      renderRecipeTab();
+      showToast('เพิ่มส่วนผสมแล้ว');
+    }
+
+    function startEditIngredient(id) {
+      editingIngredientId = id;
+      renderRecipeTab();
+    }
+
+    function cancelEditIngredient() {
+      editingIngredientId = null;
+      renderRecipeTab();
+    }
+
+    function updateEditIngredientPreview(id) {
+      const amtEl = document.getElementById(`edit-ing-amount-${id}`);
+      const upEl = document.getElementById(`edit-ing-unitprice-${id}`);
+      const costPreviewEl = document.getElementById(`edit-ing-cost-preview-${id}`);
+      if (!amtEl || !upEl || !costPreviewEl) return;
+
+      const amt = parseFloat(amtEl.value) || 0;
+      const up = parseFloat(upEl.value) || 0;
+      costPreviewEl.textContent = formatMoney(amt * up);
+    }
+
+    function saveEditIngredient(id) {
+      const nameEl = document.getElementById(`edit-ing-name-${id}`);
+      const amountEl = document.getElementById(`edit-ing-amount-${id}`);
+      const unitEl = document.getElementById(`edit-ing-unit-${id}`);
+      const unitPriceEl = document.getElementById(`edit-ing-unitprice-${id}`);
+
+      const newName = nameEl ? nameEl.value.trim() : '';
+      const newAmount = parseFloat(amountEl ? amountEl.value : '0');
+      const newUnit = unitEl ? unitEl.value : 'กรัม';
+      const newUnitPrice = parseFloat(unitPriceEl ? unitPriceEl.value : '0');
+
+      if (!newName || !(newAmount > 0) || !(newUnitPrice >= 0)) {
+        showToast('กรุณากรอกข้อมูลให้ถูกต้อง');
+        return;
+      }
+
+      const idx = state.draftRecipe.ingredients.findIndex(item => item.id === id);
+      if (idx !== -1) {
+        state.draftRecipe.ingredients[idx] = {
+          ...state.draftRecipe.ingredients[idx],
+          name: newName,
+          amount: newAmount,
+          unit: newUnit,
+          unitPrice: newUnitPrice,
+          cost: newAmount * newUnitPrice
+        };
+      }
+
+      editingIngredientId = null;
+      saveState();
+      renderRecipeTab();
+      showToast('บันทึกการแก้ไขแล้ว');
+    }
+
+    function removeIngredientFromRecipe(id) {
+      if (editingIngredientId === id) editingIngredientId = null;
+      state.draftRecipe.ingredients = state.draftRecipe.ingredients.filter(i => i.id !== id);
+      saveState();
+      renderRecipeTab();
+      showToast('ลบส่วนผสมแล้ว');
+    }
+
+    function syncInputsFromDraftRecipe() {
+      const r = state.draftRecipe;
+      document.getElementById('recipeName').value = r.name || '';
+      document.getElementById('netYieldGrams').value = r.netYieldGrams;
+      document.getElementById('packWeightGrams').value = r.packWeightGrams;
+      document.getElementById('pkgCostPerUnit').value = r.pkgCostPerUnit;
+      document.getElementById('overheadCost').value = r.overheadCost;
+      document.getElementById('targetSellPrice').value = r.targetSellPrice;
+    }
+
+    function copyRawWeightToNet() {
+      const rawTotalGrams = state.draftRecipe.ingredients.reduce(
+        (sum, item) => sum + toGrams(item.amount, item.unit),
+        0
+      );
+      if (rawTotalGrams <= 0) {
+        showToast('ยังไม่มีน้ำหนักส่วนผสม');
+        return;
+      }
+      document.getElementById('netYieldGrams').value = Math.round(rawTotalGrams);
+      recalcRecipe();
+      showToast(`ใช้ค่าน้ำหนักดิบรวม ${formatNumber(rawTotalGrams)} กรัม`);
+    }
+
+    function recalcRecipe() {
+      const r = state.draftRecipe;
+      r.name = document.getElementById('recipeName').value.trim() || 'สูตรน้ำพริกกากหมู';
+      r.netYieldGrams = Math.max(1, parseFloat(document.getElementById('netYieldGrams').value) || 1);
+      r.packWeightGrams = Math.max(1, parseFloat(document.getElementById('packWeightGrams').value) || 1);
+      r.pkgCostPerUnit = Math.max(0, parseFloat(document.getElementById('pkgCostPerUnit').value) || 0);
+      r.overheadCost = Math.max(0, parseFloat(document.getElementById('overheadCost').value) || 0);
+      r.targetSellPrice = Math.max(0, parseFloat(document.getElementById('targetSellPrice').value) || 0);
+
+      saveState();
+
+      const rawTotalGrams = r.ingredients.reduce((sum, item) => sum + toGrams(item.amount, item.unit), 0);
+      const ingSubtotal = r.ingredients.reduce((sum, item) => sum + Number(item.cost || 0), 0);
+
+      document.getElementById('recipeIngCount').textContent = r.ingredients.length;
+      document.getElementById('rawTotalGramsDisplay').textContent = formatNumber(rawTotalGrams);
+      document.getElementById('recipeIngSubtotal').textContent = ingSubtotal.toLocaleString('th-TH', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      }) + ' บาท';
+
+      // % น้ำหนักคงเหลือ
+      const yieldPct = rawTotalGrams > 0 ? (r.netYieldGrams / rawTotalGrams) * 100 : 100;
+      document.getElementById('yieldPercentDisplay').textContent = yieldPct.toFixed(1) + '%';
+
+      // จำนวนกระปุกเต็มใบ + เศษกรัมที่เหลือ และ ต้นทุนวัตถุดิบต่อกระปุก
+      const fullPacks = Math.floor(r.netYieldGrams / r.packWeightGrams);
+      const leftoverGrams = r.netYieldGrams - (fullPacks * r.packWeightGrams);
+      const ingCostPerPack = fullPacks > 0 ? ingSubtotal / fullPacks : 0;
+
+      document.getElementById('calcFullPacksDisplay').textContent = formatNumber(fullPacks);
+      document.getElementById('calcLeftoverGramsDisplay').textContent = formatNumber(leftoverGrams);
+      document.getElementById('ingCostPerPackDisplay').textContent = fullPacks > 0 ? formatMoney(ingCostPerPack) : '0.00 ฿';
+
+      // ต้นทุนรวมทั้งหมดต่อรอบ, ต้นทุนรวมต่อกระปุก, ต้นทุนต่อกรัม
+      const totalPkgCost = r.pkgCostPerUnit * fullPacks;
+      const batchTotalCost = ingSubtotal + totalPkgCost + r.overheadCost;
+      const costPerPack = fullPacks > 0 ? batchTotalCost / fullPacks : 0;
+      const netCostPerGram = r.netYieldGrams > 0 ? batchTotalCost / r.netYieldGrams : 0;
+
+      document.getElementById('resBatchCost').textContent = formatMoney(batchTotalCost);
+      document.getElementById('resCostPerPack').textContent = fullPacks > 0 ? formatMoney(costPerPack) : '0.00 ฿';
+      document.getElementById('resCostPerGram').textContent = netCostPerGram.toFixed(2) + ' ฿';
+
+      // ราคาขายแนะนำ 3 ระดับ (ขายส่ง, แนะนำทั่วไป, พรีเมียม)
+      const pWholesale = costPerPack > 0 ? Math.ceil(costPerPack / 0.65) : 0;
+      const pStandard = costPerPack > 0 ? Math.ceil(costPerPack * 2.6) : 0;
+      const pPremium = costPerPack > 0 ? Math.ceil(costPerPack * 3.0) : 0;
+
+      suggestedPrices = {
+        wholesale: pWholesale,
+        standard: pStandard,
+        premium: pPremium
+      };
+
+      document.getElementById('sugWholesale').textContent = `${pWholesale} ฿`;
+      document.getElementById('sugWholesaleProfit').textContent = `+${formatNumber(pWholesale - costPerPack)} ฿`;
+
+      document.getElementById('sugStandard').textContent = `${pStandard} ฿`;
+      document.getElementById('sugStandardProfit').textContent = `+${formatNumber(pStandard - costPerPack)} ฿`;
+
+      document.getElementById('sugPremium').textContent = `${pPremium} ฿`;
+      document.getElementById('sugPremiumProfit').textContent = `+${formatNumber(pPremium - costPerPack)} ฿`;
+
+      // กำไรสุทธิต่อกระปุก, อัตรากำไร (%), กำไรรวมทั้งรอบ
+      const profitPerPack = r.targetSellPrice - costPerPack;
+      const marginPct = r.targetSellPrice > 0 ? (profitPerPack / r.targetSellPrice) * 100 : 0;
+      const totalBatchProfit = profitPerPack * fullPacks;
+
+      const profitEl = document.getElementById('resProfitPerPack');
+      profitEl.textContent = (profitPerPack >= 0 ? '+' : '') + formatMoney(profitPerPack);
+      profitEl.className = 'text-xs sm:text-sm font-bold mt-0.5 ' + (profitPerPack >= 0 ? 'text-emerald-400' : 'text-rose-400');
+
+      const marginEl = document.getElementById('resMarginPct');
+      marginEl.textContent = marginPct.toFixed(1) + '%';
+      marginEl.className = 'text-xs sm:text-sm font-bold mt-0.5 ' + (marginPct >= 30 ? 'text-emerald-400' : (marginPct >= 0 ? 'text-amber-300' : 'text-rose-400'));
+
+      const batchProfitEl = document.getElementById('resTotalBatchProfit');
+      batchProfitEl.textContent = (totalBatchProfit >= 0 ? '+' : '') + formatMoney(totalBatchProfit);
+      batchProfitEl.className = 'text-xs sm:text-sm font-bold mt-0.5 ' + (totalBatchProfit >= 0 ? 'text-amber-300' : 'text-rose-400');
+    }
+
+    function applySuggestedPrice(tier) {
+      const price = suggestedPrices[tier] || 0;
+      document.getElementById('targetSellPrice').value = price;
+      recalcRecipe();
+      showToast(`ตั้งราคาขาย ${price} บาท`);
+    }
+
+    function saveCurrentRecipe() {
+      recalcRecipe();
+      const r = JSON.parse(JSON.stringify(state.draftRecipe));
+      if (!r.ingredients.length) {
+        showToast('กรุณาเพิ่มส่วนผสมก่อนบันทึกสูตร');
+        return;
+      }
+
+      const fullPacks = Math.floor(r.netYieldGrams / r.packWeightGrams);
+      if (fullPacks <= 0) {
+        showToast('น้ำหนักสุทธิน้อยกว่าขนาดบรรจุ');
+        return;
+      }
+
+      const ingSubtotal = r.ingredients.reduce((sum, item) => sum + Number(item.cost || 0), 0);
+      const batchTotalCost = ingSubtotal + (r.pkgCostPerUnit * fullPacks) + r.overheadCost;
+      const costPerPack = batchTotalCost / fullPacks;
+      const profitPerPack = r.targetSellPrice - costPerPack;
+
+      state.savedRecipes.unshift({
+        id: Date.now(),
+        date: new Date().toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' }),
+        recipe: r,
+        summary: {
+          fullPacks,
+          batchTotalCost,
+          costPerPack,
+          sellPrice: r.targetSellPrice,
+          profitPerPack
+        }
+      });
+
+      saveState();
+      renderSavedRecipes();
+      showToast('บันทึกสูตรเรียบร้อย');
+    }
+
+    function loadSavedRecipeToEditor(id) {
+      const found = state.savedRecipes.find(item => item.id === id);
+      if (!found) return;
+      editingIngredientId = null;
+      state.draftRecipe = JSON.parse(JSON.stringify(found.recipe));
+      saveState();
+      syncInputsFromDraftRecipe();
+      renderRecipeTab();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      showToast('โหลดสูตรมาแก้ไขแล้ว');
+    }
+
+    function deleteSavedRecipe(id) {
+      state.savedRecipes = state.savedRecipes.filter(item => item.id !== id);
+      saveState();
+      renderSavedRecipes();
+      showToast('ลบสูตรแล้ว');
+    }
+
+    function renderSavedRecipes() {
+      const listEl = document.getElementById('savedRecipeList');
+      document.getElementById('savedRecipeCount').textContent = `${state.savedRecipes.length} สูตร`;
+
+      if (!state.savedRecipes.length) {
+        listEl.innerHTML = '<div class="py-6 text-center text-xs text-stone-400">ยังไม่มีรายการสูตร</div>';
+        return;
+      }
+
+      listEl.innerHTML = state.savedRecipes.map(item => `
+        <div class="py-3 space-y-2">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="font-bold text-sm text-stone-800">${escapeHtml(item.recipe.name)}</div>
+              <div class="text-[11px] text-stone-500">
+                ${item.summary.fullPacks} กระปุก (${item.recipe.packWeightGrams} กรัม) • ${item.date}
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-xs font-bold text-emerald-700">ขาย ${formatMoney(item.summary.sellPrice)}</div>
+              <div class="text-[11px] text-amber-700">ต้นทุน ${formatMoney(item.summary.costPerPack)}</div>
+            </div>
+          </div>
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-full ${item.summary.profitPerPack >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-600'}">
+              กำไร ${item.summary.profitPerPack >= 0 ? '+' : ''}${formatMoney(item.summary.profitPerPack)}
+            </span>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="loadSavedRecipeToEditor(${item.id})"
+                class="text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-lg transition">
+                โหลดมาแก้ไข
+              </button>
+              <button type="button" onclick="deleteSavedRecipe(${item.id})"
+                class="text-xs text-stone-400 hover:text-rose-600 px-2 py-1">
+                ลบ
+              </button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderRecipeTab() {
+      populateIngredientDropdown();
+
+      const ingListEl = document.getElementById('recipeIngredientList');
+      const ings = state.draftRecipe.ingredients;
+
+      if (!ings.length) {
+        ingListEl.innerHTML = '<div class="py-5 text-center text-xs text-stone-400">ยังไม่มีส่วนผสม</div>';
+      } else {
+        ingListEl.innerHTML = ings.map(ing => {
+          const unitPrice = ing.unitPrice !== undefined ? ing.unitPrice : (ing.amount > 0 ? ing.cost / ing.amount : 0);
+
+          if (editingIngredientId === ing.id) {
+            return `
+              <div class="py-3 bg-amber-50/80 -mx-3 px-3 space-y-2 border-l-4 border-amber-500">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-bold text-amber-900">✏️ แก้ไขส่วนผสม</span>
+                  <span class="text-[11px] font-semibold text-emerald-700" id="edit-ing-cost-preview-${ing.id}">${formatMoney(ing.cost)}</span>
+                </div>
+                <input type="text" id="edit-ing-name-${ing.id}" value="${escapeHtml(ing.name)}"
+                  class="w-full px-2.5 py-1.5 text-xs rounded-lg border border-amber-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+                <div class="grid grid-cols-3 gap-1.5">
+                  <div>
+                    <label class="block text-[10px] text-stone-600 mb-0.5">ปริมาณ</label>
+                    <input type="number" id="edit-ing-amount-${ing.id}" step="0.01" min="0.01" value="${ing.amount}"
+                      oninput="updateEditIngredientPreview(${ing.id})"
+                      class="w-full px-2 py-1.5 text-xs rounded-lg border border-amber-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] text-stone-600 mb-0.5">หน่วย</label>
+                    <select id="edit-ing-unit-${ing.id}"
+                      class="w-full px-1.5 py-1.5 text-xs rounded-lg border border-amber-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                      <option value="กรัม" ${ing.unit === 'กรัม' ? 'selected' : ''}>กรัม</option>
+                      <option value="ขีด" ${ing.unit === 'ขีด' ? 'selected' : ''}>ขีด</option>
+                      <option value="กก." ${ing.unit === 'กก.' ? 'selected' : ''}>กก.</option>
+                      <option value="ชิ้น/หน่วย" ${ing.unit === 'ชิ้น/หน่วย' ? 'selected' : ''}>ชิ้น/หน่วย</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[10px] text-stone-600 mb-0.5">ราคาต่อหน่วย</label>
+                    <input type="number" id="edit-ing-unitprice-${ing.id}" step="0.0001" min="0" value="${Number(unitPrice.toFixed(4))}"
+                      oninput="updateEditIngredientPreview(${ing.id})"
+                      class="w-full px-2 py-1.5 text-xs rounded-lg border border-amber-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+                  </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-1">
+                  <button type="button" onclick="cancelEditIngredient()"
+                    class="px-3 py-1.5 text-xs font-medium text-stone-600 bg-white border border-stone-300 rounded-lg">
+                    ยกเลิก
+                  </button>
+                  <button type="button" onclick="saveEditIngredient(${ing.id})"
+                    class="px-3 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg">
+                    บันทึก
+                  </button>
+                </div>
+              </div>
+            `;
+          }
+
+          const itemGrams = toGrams(ing.amount, ing.unit);
+          return `
+            <div class="py-2.5 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-xs font-semibold text-stone-800 truncate">${escapeHtml(ing.name)}</div>
+                <div class="text-[11px] text-stone-500">
+                  ${formatNumber(ing.amount)} ${escapeHtml(ing.unit)}
+                  ${isWeightUnit(ing.unit) ? `<span class="text-stone-400">(${formatNumber(itemGrams)} กรัม)</span>` : ''}
+                  • ${formatNumber(unitPrice, 4)} ฿/${escapeHtml(ing.unit)}
+                </div>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="text-xs font-bold text-emerald-700 mr-1">${formatMoney(ing.cost)}</span>
+                <button type="button" onclick="startEditIngredient(${ing.id})"
+                  class="text-xs bg-stone-100 hover:bg-amber-100 text-stone-700 hover:text-amber-900 px-2 py-1 rounded-lg transition">
+                  ✏️ แก้ไข
+                </button>
+                <button type="button" onclick="removeIngredientFromRecipe(${ing.id})"
+                  class="text-xs text-stone-400 hover:text-rose-600 px-1.5 py-1 rounded-lg">
+                  ลบ
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      recalcRecipe();
+      renderSavedRecipes();
+    }
+
+    // ========================================================
+    // แท็บที่ 3: 💰 รายรับ-จ่าย
+    // ========================================================
+    document.getElementById('cashflowForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      const type = document.getElementById('cfType').value;
+      const title = document.getElementById('cfTitle').value.trim();
+      const amount = parseFloat(document.getElementById('cfAmount').value);
+
+      if (!title || !(amount > 0)) return;
+
+      state.cashflows.unshift({
+        id: Date.now(),
+        type,
+        title,
+        amount,
+        date: new Date().toLocaleString('th-TH', { dateStyle: 'short', timeStyle: 'short' })
+      });
+
+      saveState();
+      this.reset();
+      renderAll();
+      showToast('บันทึกรายการเรียบร้อย');
+    });
+
+    function deleteCashflow(id) {
+      state.cashflows = state.cashflows.filter(item => item.id !== id);
+      saveState();
+      renderAll();
+      showToast('ลบรายการเรียบร้อย');
+    }
+
+    // ========================================================
+    // แท็บที่ 4: 📊 สรุปต้นทุน/กำไร & บันทึก/กู้คืนไฟล์ JSON (.json)
+    // ========================================================
+    function exportBackupJson() {
+      const payload = {
+        app: 'namphrik-kagmoo-cost-cashflow',
+        version: '1.0',
+        exportedAt: new Date().toISOString(),
+        data: state
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      a.href = url;
+      a.download = `namphrik-data-${yyyy}-${mm}-${dd}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`บันทึกไฟล์ namphrik-data-${yyyy}-${mm}-${dd}.json`);
+    }
+
+    function importBackupJson(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          const imported = parsed && parsed.data ? parsed.data : parsed;
+          if (!imported || typeof imported !== 'object') {
+            showToast('ไฟล์ JSON ไม่ถูกต้อง');
+            return;
+          }
+          state = normalizeState(imported);
+          editingPurchaseId = null;
+          editingIngredientId = null;
+          saveState();
+          syncInputsFromDraftRecipe();
+          renderAll();
+          showToast('นำเข้าไฟล์ JSON เรียบร้อย');
+        } catch (err) {
+          showToast('ไม่สามารถอ่านไฟล์ JSON ได้');
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    // ========================================================
+    // Modal ล้างข้อมูลทั้งหมด
+    // ========================================================
+    function openConfirmModal() {
+      const modal = document.getElementById('confirmModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeConfirmModal() {
+      const modal = document.getElementById('confirmModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function confirmClearAllData() {
+      editingPurchaseId = null;
+      editingIngredientId = null;
+      state = {
+        purchases: [],
+        cashflows: [],
+        draftRecipe: {
+          name: 'น้ำพริกกากหมู สูตรใหม่',
+          ingredients: [],
+          netYieldGrams: 1000,
+          packWeightGrams: 100,
+          pkgCostPerUnit: 8,
+          overheadCost: 40,
+          targetSellPrice: 89
+        },
+        savedRecipes: []
+      };
+      saveState();
+      syncInputsFromDraftRecipe();
+      renderAll();
+      closeConfirmModal();
+      showToast('ล้างข้อมูลทั้งหมดเรียบร้อย');
+    }
+
+    // ========================================================
+    // แสดงผลรวมทั้งหมด (Render All)
+    // ========================================================
+    function renderAll() {
+      if (!state) return;
+
+      const totalPurchase = state.purchases.reduce((sum, p) => sum + p.price, 0);
+      const totalIncome = state.cashflows.filter(c => c.type === 'income').reduce((sum, c) => sum + c.amount, 0);
+      const totalExpenseAll = state.cashflows.filter(c => c.type === 'expense').reduce((sum, c) => sum + c.amount, 0);
+      const otherExpense = Math.max(0, totalExpenseAll - totalPurchase);
+      const netBalance = totalIncome - totalExpenseAll;
+      const profitMarginPct = totalIncome > 0 ? (netBalance / totalIncome) * 100 : 0;
+
+      // การ์ดสรุปด้านบน
+      document.getElementById('sumPurchase').textContent = formatMoney(totalPurchase);
+      document.getElementById('sumExpense').textContent = formatMoney(otherExpense);
+      document.getElementById('sumIncome').textContent = formatMoney(totalIncome);
+
+      const netEl = document.getElementById('sumNet');
+      netEl.textContent = (netBalance >= 0 ? '+' : '') + formatMoney(netBalance);
+      netEl.className = 'text-base font-bold mt-0.5 truncate ' + (netBalance >= 0 ? 'text-emerald-700' : 'text-rose-600');
+
+      // สรุปผลประกอบการในแท็บที่ 4
+      document.getElementById('repIncome').textContent = formatMoney(totalIncome);
+      document.getElementById('repPurchase').textContent = formatMoney(totalPurchase);
+      document.getElementById('repOtherExpense').textContent = formatMoney(otherExpense);
+      document.getElementById('repTotalExpense').textContent = formatMoney(totalExpenseAll);
+
+      const repNetEl = document.getElementById('repNetProfit');
+      repNetEl.textContent = (netBalance >= 0 ? '+' : '') + formatMoney(netBalance);
+      repNetEl.className = 'text-xl font-bold mt-0.5 ' + (netBalance >= 0 ? 'text-white' : 'text-rose-300');
+      document.getElementById('repProfitMargin').textContent = profitMarginPct.toFixed(1) + '%';
+
+      document.getElementById('purchaseCount').textContent = `${state.purchases.length} รายการ`;
+      document.getElementById('cashflowCount').textContent = `${state.cashflows.length} รายการ`;
+
+      // ประวัติการซื้อเข้า (แท็บที่ 1)
+      const pList = document.getElementById('purchaseList');
+      if (!state.purchases.length) {
+        pList.innerHTML = '<div class="py-8 text-center text-xs text-stone-400">ยังไม่มีรายการซื้อเข้า</div>';
+      } else {
+        pList.innerHTML = state.purchases.map(p => {
+          if (editingPurchaseId === p.id) {
+            return `
+              <div class="py-3.5 bg-amber-50/80 -mx-4 px-4 space-y-2.5 border-l-4 border-amber-500">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-amber-900">✏️ แก้ไขรายการซื้อเข้า</span>
+                  <span class="text-[11px] text-emerald-700 font-semibold" id="edit-pur-preview-${p.id}">${formatMoney(p.costPerUnit)} / ${escapeHtml(p.unit)}</span>
+                </div>
+                <div>
+                  <label class="block text-[10px] font-semibold text-stone-600 mb-0.5">ชื่อวัตถุดิบ/สินค้า</label>
+                  <input type="text" id="edit-pur-name-${p.id}" value="${escapeHtml(p.name)}"
+                    class="w-full px-3 py-1.5 text-xs rounded-xl border border-amber-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+                </div>
+                <div class="grid grid-cols-3 gap-2">
+                  <div>
+                    <label class="block text-[10px] font-semibold text-stone-600 mb-0.5">ปริมาณ</label>
+                    <input type="number" id="edit-pur-weight-${p.id}" step="0.01" min="0.01" value="${p.weight}"
+                      oninput="updateEditPurchasePreview(${p.id})"
+                      class="w-full px-2.5 py-1.5 text-xs rounded-xl border border-amber-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] font-semibold text-stone-600 mb-0.5">หน่วย</label>
+                    <select id="edit-pur-unit-${p.id}" onchange="updateEditPurchasePreview(${p.id})"
+                      class="w-full px-2 py-1.5 text-xs rounded-xl border border-amber-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600">
+                      <option value="กก." ${p.unit === 'กก.' ? 'selected' : ''}>กก.</option>
+                      <option value="กรัม" ${p.unit === 'กรัม' ? 'selected' : ''}>กรัม</option>
+                      <option value="ขีด" ${p.unit === 'ขีด' ? 'selected' : ''}>ขีด</option>
+                      <option value="ชิ้น/หน่วย" ${p.unit === 'ชิ้น/หน่วย' ? 'selected' : ''}>ชิ้น/หน่วย</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-[10px] font-semibold text-stone-600 mb-0.5">ราคารวม (฿)</label>
+                    <input type="number" id="edit-pur-price-${p.id}" step="0.01" min="0.01" value="${p.price}"
+                      oninput="updateEditPurchasePreview(${p.id})"
+                      class="w-full px-2.5 py-1.5 text-xs rounded-xl border border-amber-300 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+                  </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-1">
+                  <button type="button" onclick="cancelEditPurchase()"
+                    class="px-3 py-1.5 text-xs font-medium text-stone-600 bg-white border border-stone-300 rounded-xl hover:bg-stone-50">
+                    ยกเลิก
+                  </button>
+                  <button type="button" onclick="saveEditPurchase(${p.id})"
+                    class="px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-xl shadow-xs">
+                    บันทึก
+                  </button>
+                </div>
+              </div>
+            `;
+          }
+
+          const grams = toGrams(p.weight, p.unit);
+          const perGramBadge = grams > 0
+            ? `<span class="inline-block bg-amber-50 text-amber-800 border border-amber-200 font-medium text-[11px] px-2 py-0.5 rounded-full">${(p.price / grams).toFixed(4)} ฿/กรัม</span>`
+            : '';
+
+          return `
+            <div class="py-3 flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="font-bold text-sm text-stone-800 truncate">${escapeHtml(p.name)}</div>
+                <div class="text-xs text-stone-500 mt-0.5">${formatNumber(p.weight)} ${escapeHtml(p.unit)} • ${p.date}</div>
+                <div class="mt-1.5 flex flex-wrap gap-1.5">
+                  <span class="inline-block bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold text-xs px-2.5 py-0.5 rounded-full">
+                    ${formatMoney(p.costPerUnit)} / ${escapeHtml(p.unit)}
+                  </span>
+                  ${perGramBadge}
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-bold text-sm text-amber-600">${formatMoney(p.price)}</div>
+                <div class="mt-1.5 flex items-center justify-end gap-1.5">
+                  <button type="button" onclick="startEditPurchase(${p.id})"
+                    class="text-xs bg-stone-100 hover:bg-amber-100 text-stone-700 hover:text-amber-900 font-medium px-2.5 py-1 rounded-lg transition">
+                    ✏️ แก้ไข
+                  </button>
+                  <button type="button" onclick="deletePurchase(${p.id})"
+                    class="text-xs text-stone-400 hover:text-rose-600 px-1.5 py-1 rounded-lg">
+                    ลบ
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // ประวัติรายรับ-รายจ่าย (แท็บที่ 3)
+      const cList = document.getElementById('cashflowList');
+      if (!state.cashflows.length) {
+        cList.innerHTML = '<div class="py-8 text-center text-xs text-stone-400">ยังไม่มีรายการรับ-จ่าย</div>';
+      } else {
+        cList.innerHTML = state.cashflows.map(c => {
+          const isInc = c.type === 'income';
+          const isAutoPurchase = Boolean(c.linkedPurchaseId);
+          return `
+            <div class="py-3 flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="font-semibold text-sm text-stone-800 break-words">${escapeHtml(c.title)}</div>
+                <div class="text-xs text-stone-500 mt-0.5 flex flex-wrap items-center gap-1.5">
+                  <span class="${isInc ? 'text-emerald-600 font-medium' : 'text-rose-600 font-medium'}">${isInc ? 'รายรับ' : 'รายจ่าย'}</span>
+                  ${isAutoPurchase ? '<span class="text-[10px] bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">ซื้อเข้า</span>' : ''}
+                  <span>• ${c.date}</span>
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-bold text-sm ${isInc ? 'text-emerald-600' : 'text-rose-600'}">
+                  ${isInc ? '+' : '-'}${formatMoney(c.amount)}
+                </div>
+                <button type="button" onclick="deleteCashflow(${c.id})" class="mt-1 text-xs text-stone-400 hover:text-rose-600 px-1.5 py-0.5 rounded">
+                  ลบ
+                </button>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // สรุปต้นทุนเฉลี่ยต่อหน่วยและต่อกรัม แยกตามชื่อวัตถุดิบ (แท็บที่ 4)
+      const groupArr = getGroupedIngredients();
+      const sList = document.getElementById('costSummaryList');
+      if (!groupArr.length) {
+        sList.innerHTML = '<div class="py-8 text-center text-xs text-stone-400">ยังไม่มีข้อมูลวัตถุดิบ</div>';
+      } else {
+        sList.innerHTML = groupArr.map(g => {
+          const avgCost = g.totalPrice / g.totalWeight;
+          const totalGrams = toGrams(g.totalWeight, g.unit);
+          const avgCostPerGram = totalGrams > 0 ? g.totalPrice / totalGrams : null;
+          return `
+            <div class="py-3 flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="font-bold text-sm text-stone-800 truncate">${escapeHtml(g.name)}</div>
+                <div class="text-xs text-stone-500 mt-0.5">
+                  ${g.count} ครั้ง • ${formatNumber(g.totalWeight)} ${escapeHtml(g.unit)}
+                </div>
+                <div class="mt-1.5 flex flex-wrap gap-1.5">
+                  <span class="inline-block bg-amber-50 text-amber-800 border border-amber-200 font-semibold text-xs px-2.5 py-0.5 rounded-full">
+                    ${formatMoney(avgCost)} / ${escapeHtml(g.unit)}
+                  </span>
+                  ${avgCostPerGram !== null ? `
+                    <span class="inline-block bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold text-xs px-2.5 py-0.5 rounded-full">
+                      ${avgCostPerGram.toFixed(4)} ฿ / กรัม
+                    </span>
+                  ` : ''}
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="font-bold text-sm text-stone-800">${formatMoney(g.totalPrice)}</div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      renderRecipeTab();
+    }
+
+    initApp();
+  </script>
+</body>
+</html>
